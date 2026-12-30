@@ -699,3 +699,58 @@
 @media (prefers-reduced-motion: reduce) {
   .field-map * { animation: none !important; transition: none !important; }
 }
+
+/* Quick guide */
+.field-map .header-actions { gap: 4px; align-items: center; }
+.field-map .guide-open svg { color: var(--org); fill: currentColor; }
+.field-map .guide-hint { font-size: 12px; color: var(--faint); white-space: nowrap; }
+.field-map.guiding .fm-header > * { opacity: 1; }
+.field-map.guiding .guide-open { visibility: hidden; }
+.field-map dialog.inline-dialog { position: fixed; inset: 0 0 76px; height: fit-content; z-index: 20; box-shadow: 0 0 0 100vmax rgba(5, 6, 8, 0.55), 0 24px 80px rgba(0, 0, 0, 0.6); }
+.field-map .guide-bar {
+  position: relative;
+  z-index: 30;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 76px;
+  padding: 0 20px;
+  background: var(--bg);
+  border-top: 1px solid var(--line-2);
+}
+.field-map .guide-steps { display: flex; gap: 5px; }
+.field-map .guide-steps i { width: 18px; height: 4px; border-radius: 2px; background: #34373d; transition: width 0.3s var(--ease), background 0.3s; }
+.field-map .guide-steps i.past { background: rgba(255, 106, 51, 0.5); }
+.field-map .guide-steps i.now { width: 36px; background: var(--org); }
+.field-map .guide-copy { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; animation: fm-in 0.3s var(--ease); }
+.field-map .guide-copy strong { font-size: 15px; font-weight: 620; white-space: nowrap; }
+.field-map .guide-copy span { color: var(--muted); font-size: 14px; }
+.field-map .guide-controls { display: flex; align-items: center; gap: 4px; }
+.field-map .guide-controls .icon-btn { border: 1px solid var(--line); color: var(--text); }
+.field-map .guide-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  pointer-events: none;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+}
+.field-map .guide-cursor svg.lucide { position: absolute; left: -3px; top: -3px; fill: #fff; stroke: #111; stroke-width: 1.5; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6)); }
+.field-map .guide-cursor i { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 106, 51, 0.45); border: 2px solid #ff8a5c; animation: fm-ripple 0.55s ease-out forwards; }
+@keyframes fm-ripple { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+.field-map .guide-spot { position: fixed; z-index: 25; pointer-events: none; border-radius: 18px; border: 2px solid var(--org); box-shadow: 0 0 0 100vmax rgba(5, 6, 8, 0.5); animation: fm-pop 0.25s var(--ease); }
+
+@container field-map (max-width: 1000px) {
+  .field-map .guide-hint { display: none; }
+}
+@container field-map (max-width: 760px) {
+  .field-map .guide-bar { height: 92px; padding: 14px 12px 8px; gap: 10px; }
+  .field-map .guide-steps { position: absolute; top: 8px; left: 12px; right: 12px; }
+  .field-map .guide-steps i,
+  .field-map .guide-steps i.now { flex: 1; width: auto; height: 3px; }
+  .field-map .guide-copy { flex-direction: column; gap: 2px; }
+  .field-map .guide-copy span { font-size: 12.5px; line-height: 1.3; }
+  .field-map:is(.guiding, .holding).editing .fm-side { height: min(340px, 44dvh); }
+}

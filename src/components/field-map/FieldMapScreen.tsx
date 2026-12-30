@@ -16,6 +16,7 @@ import {
   Maximize,
   Minus,
   PenLine,
+  Play,
   Plus,
   Search,
   Split,
@@ -60,6 +61,7 @@ import {
 import brand from "./brand.png";
 import { FieldMapDialog, type DialogState } from "./FieldMapDialog";
 import { FieldMapEditor } from "./FieldMapEditor";
+import { FieldMapGuide, markGuideSeen, shouldAutoplayGuide, type GuideApi } from "./FieldMapGuide";
 import { MapCanvas, type CameraCommand } from "./MapCanvas";
 import { BlockShape, OP_ICONS, Progress, Ring } from "./ui";
 
@@ -87,6 +89,12 @@ export default function FieldMapScreen() {
   const [toast, setToast] = useState({ msg: "", show: false });
   const [camera, setCamera] = useState<CameraCommand>({ seq: 0, kind: "fit", target: null });
   const [reveal, setReveal] = useState(0);
+  const [guiding, setGuiding] = useState(shouldAutoplayGuide);
+  const saved = useRef({ data, op, sel, layers });
+  const projector = useRef<(p: Pt) => { x: number; y: number }>(() => ({ x: 0, y: 0 }));
+  const guideApi = useRef<GuideApi>(null!);
+  const keepView = useRef(false);
+  const [holding, setHolding] = useState(false);
 
   const root = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLElement>(null);
@@ -115,8 +123,8 @@ export default function FieldMapScreen() {
   }, []);
 
   useEffect(() => {
-    if (header.current) header.current.inert = editing;
-  }, [editing]);
+    if (header.current) header.current.inert = editing && !guiding;
+  }, [editing, guiding]);
 
   useEffect(() => {
     const list = rows.current;
@@ -125,7 +133,7 @@ export default function FieldMapScreen() {
   }, [reveal]);
 
   useEffect(() => {
-    if (!layersOpen) return;
+    if (!layersOpen || guiding) return;
     const close = (e: Event) => {
       if (!(e.target as Element).closest?.(".fm-layers, .fm-tools")) setLayersOpen(false);
     };
@@ -135,7 +143,7 @@ export default function FieldMapScreen() {
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("click", close);
     };
-  }, [layersOpen]);
+  }, [layersOpen, guiding]);
 
   const revealSelection = () => setReveal((n) => n + 1);
   const fit = (target: MultiPoly | null) => setCamera((c) => ({ seq: c.seq + 1, kind: "fit", target }));
@@ -149,7 +157,7 @@ export default function FieldMapScreen() {
 
   const persist = (next: FieldMapData) => {
     setData(next);
-    return saveData(next);
+    return guiding || saveData(next);
   };
 
   const select = (id: string, target: MultiPoly | null | false) => {
@@ -246,7 +254,98 @@ export default function FieldMapScreen() {
   };
 
   const onEscape = useRef(() => {});
+  const openGuide = () => {
+    saved.current = { data, op, sel, layers };
+    keepView.current = false;
+    setHolding(false);
+    setGuiding(true);
+  };
+
+  const clearView = () => {
+    setEdit(null);
+    setDialog(null);
+    setQuery("");
+    setTab("blocks");
+    setListing(false);
+    setLayersOpen(false);
+    setToast((t) => ({ ...t, show: false }));
+    revealSelection();
+    fit(null);
+  };
+
+  const closeGuide = () => {
+    const prev = saved.current;
+    markGuideSeen();
+    setGuiding(false);
+    clearView();
+    setData(prev.data);
+    setOp(prev.op);
+    setSel(prev.sel);
+    setLayers(prev.layers);
+  };
+
+  // Reserve the guide bar's space until the click finishes so the target doesn't move.
+  useEffect(() => {
+    if (!holding) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const release = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setHolding(false), 80);
+    };
+    const events = ["pointerup", "pointercancel", "keyup", "wheel"];
+    events.forEach((t) => window.addEventListener(t, release, true));
+    return () => {
+      clearTimeout(timer);
+      events.forEach((t) => window.removeEventListener(t, release, true));
+    };
+  }, [holding]);
+
+  const takeOver = (finished: boolean, pressing: boolean) => {
+    if (finished) return closeGuide();
+    const prev = saved.current;
+    markGuideSeen();
+    keepView.current = true;
+    setGuiding(false);
+    setHolding(pressing);
+    // Continue from the guide's state unless that would displace the user's own work.
+    if (prev.data.entries.length || Object.keys(prev.data.splits).length) {
+      const own = blocksOf(prev.data);
+      const match = own.find((b) => b.id === block.id) ?? own.find((b) => b.parent === block.parent) ?? own[0];
+      setData(prev.data);
+      setSel(match.id);
+      if (edit) {
+        const left = remainingOf(prev.data, match, op);
+        const blocked =
+          edit.mode === "split"
+            ? !!prev.data.splits[match.parent] || prev.data.entries.some((e) => e.id === match.id)
+            : left < DONE_TOLERANCE;
+        setEdit(blocked ? null : match.g === block.g || match.id === block.parent ? edit : startMethod(edit.mode, edit.method, match, left));
+      }
+    }
+  };
+
+  guideApi.current = {
+    compact,
+    project: (p) => projector.current(p),
+    reset: (nextOp, nextSel) => {
+      clearView();
+      setData(freshData());
+      setLayers(DEFAULT_LAYERS);
+      setOp(nextOp);
+      setSel(nextSel);
+    },
+    mapClick: (p) => onMapClick(p, null),
+    setTarget: (target) => patch({ target }),
+    setLayers,
+    setLayersOpen,
+    closeDialog: () => {
+      setDialog(null);
+      setListing(false);
+    },
+  };
+
   onEscape.current = () => {
+    if (guiding) return closeGuide();
     if (dialog) return;
     if (edit) back();
     setListing(false);
@@ -322,7 +421,7 @@ export default function FieldMapScreen() {
   );
 
   return (
-    <div ref={root} className={`field-map ${editing ? "editing" : ""} ${listing ? "listing" : ""}`}>
+    <div ref={root} className={`field-map ${editing ? "editing" : ""} ${listing ? "listing" : ""} ${guiding ? "guiding" : ""} ${holding ? "holding" : ""}`}>
       <div className="fm-shell">
         <header ref={header} className="fm-header">
           <div className="crumbs">
@@ -335,6 +434,10 @@ export default function FieldMapScreen() {
           </div>
           {!compact && switcher}
           <div className="header-actions">
+            <button className="btn ghost guide-open" onClick={openGuide} aria-label="Play quick guide" title="Play quick guide">
+              <Play size={14} />
+              <span>Quick guide</span>
+            </button>
             <button className="btn ghost" onClick={about} aria-label="Map details" title="Map details">
               <Info size={16} />
               <span>Map details</span>
@@ -509,6 +612,9 @@ export default function FieldMapScreen() {
               preview={preview}
               camera={camera}
               compact={compact}
+              guiding={guiding}
+              projector={projector}
+              keepView={keepView}
               onMapClick={onMapClick}
               onMovePoint={(i, p) => setEdit((e) => (e ? { ...e, points: e.points.map((old, j) => (j === i ? p : old)) } : e))}
             />
@@ -635,10 +741,13 @@ export default function FieldMapScreen() {
             </div>
           </section>
         </div>
+        {guiding && <FieldMapGuide api={guideApi} onClose={closeGuide} onTakeOver={takeOver} />}
+        {holding && <div className="guide-bar" />}
       </div>
       {dialog && (
         <FieldMapDialog
           dialog={dialog}
+          inline={guiding}
           data={data}
           block={block}
           onOpen={setDialog}

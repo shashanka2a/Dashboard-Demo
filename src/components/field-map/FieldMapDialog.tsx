@@ -34,6 +34,7 @@ const TITLES: Record<DialogState["kind"], string> = {
 
 interface Props {
   dialog: DialogState;
+  inline?: boolean;
   data: FieldMapData;
   block: Block;
   onOpen: (dialog: DialogState | null) => void;
@@ -60,20 +61,29 @@ function Confirm({ text, action, danger, onCancel, onConfirm }: { text: string; 
   );
 }
 
-export function FieldMapDialog({ dialog, data, block, onOpen, onBegin, onLocate, onDelete, onMerge, onReset }: Props) {
+export function FieldMapDialog({ dialog, inline, data, block, onOpen, onBegin, onLocate, onDelete, onMerge, onReset }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const close = () => onOpen(null);
 
   useEffect(() => {
     const el = ref.current!;
-    if (!el.open) el.showModal();
-  }, [dialog]);
+    if (el.open) {
+      if (inline || el.matches(":modal")) return;
+      // Promote the guide's preview dialog once the user takes over.
+      el.close();
+    }
+    if (inline) el.show();
+    else el.showModal();
+  }, [dialog, inline]);
 
   return (
     <dialog
       ref={ref}
+      className={inline ? "inline-dialog" : undefined}
       aria-label={TITLES[dialog.kind]}
-      onClose={close}
+      onClose={() => {
+        if (!ref.current?.open) close();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
       }}

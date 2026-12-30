@@ -36,6 +36,9 @@ interface Props {
   preview: Preview | null;
   camera: CameraCommand;
   compact: boolean;
+  guiding: boolean;
+  projector: React.MutableRefObject<(p: Pt) => { x: number; y: number }>;
+  keepView: React.MutableRefObject<boolean>;
   onMapClick: (p: Pt, inverter: Inverter | null) => void;
   onMovePoint: (index: number, p: Pt) => void;
 }
@@ -96,19 +99,19 @@ function showCells(map: L.Map, list: GridCell[], picked: number[], layer: L.Laye
   }
 }
 
-function fit(map: L.Map, target: MultiPoly | null, editing: boolean, compact: boolean) {
+function fit(map: L.Map, target: MultiPoly | null, editing: boolean, compact: boolean, fly = false) {
   const pad: [L.PointTuple, L.PointTuple] = editing
     ? [[33, 52], [33, 35]]
     : compact
       ? [[20, 110], [20, 190]]
       : [[72, 72], [72, map.getContainer().clientWidth < 760 ? 180 : 120]];
+  const ready = map.getZoom() !== undefined;
+  if (ready) map.stop();
   map.invalidateSize({ pan: false });
-  map.fitBounds(toLatLngBounds(target ? bounds(target) : SITE_BOUNDS), {
-    animate: false,
-    paddingTopLeft: pad[0],
-    paddingBottomRight: pad[1],
-    maxZoom: editing ? 20 : 19,
-  });
+  const box = toLatLngBounds(target ? bounds(target) : SITE_BOUNDS);
+  const opts = { paddingTopLeft: pad[0], paddingBottomRight: pad[1], maxZoom: editing ? 20 : 19 };
+  if (fly && ready && !matchMedia("(prefers-reduced-motion: reduce)").matches) map.flyToBounds(box, { ...opts, duration: 0.8 });
+  else map.fitBounds(box, { ...opts, animate: false });
 }
 
 export function MapCanvas(props: Props) {
@@ -159,6 +162,12 @@ export function MapCanvas(props: Props) {
       ink: L.layerGroup().addTo(map),
     };
 
+    latest.current.projector.current = (p) => {
+      const c = map.latLngToContainerPoint(ll(p));
+      const r = node.getBoundingClientRect();
+      return { x: r.left + c.x, y: r.top + c.y };
+    };
+
     map.on("zoomend", () => setZoom(map.getZoom()));
     map.on("click", (ev: L.LeafletMouseEvent) => {
       const { layers, edit, onMapClick } = latest.current;
@@ -191,7 +200,14 @@ export function MapCanvas(props: Props) {
       const next = `${node.clientWidth}x${node.clientHeight}`;
       if (next === size || !node.clientWidth || !node.clientHeight) return;
       size = next;
-      const { edit, selected, compact } = latest.current;
+      const { edit, selected, compact, guiding } = latest.current;
+      const { keepView } = latest.current;
+      if (keepView.current && !guiding) {
+        // Keep the point the user just clicked under their cursor.
+        keepView.current = false;
+        map.invalidateSize({ pan: false, animate: false });
+        return;
+      }
       fit(map, edit ? selected.g : null, !!edit, compact);
     });
     observer.observe(node);
@@ -206,8 +222,8 @@ export function MapCanvas(props: Props) {
 
   useEffect(() => {
     const { map } = rig.current!;
-    const { edit, compact } = latest.current;
-    if (camera.kind === "fit") fit(map, camera.target, !!edit, compact);
+    const { edit, compact, guiding } = latest.current;
+    if (camera.kind === "fit") fit(map, camera.target, !!edit, compact, guiding);
     else if (camera.kind === "zoom") camera.dir > 0 ? map.zoomIn() : map.zoomOut();
     else {
       const p = ll(camera.inv.p);
