@@ -17,21 +17,6 @@ export interface GuideApi {
   closeDialog: () => void;
 }
 
-const SEEN_KEY = "uv-tupelo-guide-seen";
-export function shouldAutoplayGuide() {
-  if (new URLSearchParams(location.search).has("guide")) return true;
-  try {
-    return !localStorage.getItem(SEEN_KEY);
-  } catch {
-    return false;
-  }
-}
-export function markGuideSeen() {
-  try {
-    localStorage.setItem(SEEN_KEY, "1");
-  } catch {}
-}
-
 interface Stage {
   api: () => GuideApi;
   wait: (ms: number) => Promise<void>;

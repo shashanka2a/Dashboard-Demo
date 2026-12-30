@@ -61,7 +61,7 @@ import {
 import brand from "./brand.png";
 import { FieldMapDialog, type DialogState } from "./FieldMapDialog";
 import { FieldMapEditor } from "./FieldMapEditor";
-import { FieldMapGuide, markGuideSeen, shouldAutoplayGuide, type GuideApi } from "./FieldMapGuide";
+import { FieldMapGuide, type GuideApi } from "./FieldMapGuide";
 import { MapCanvas, type CameraCommand } from "./MapCanvas";
 import { BlockShape, OP_ICONS, Progress, Ring } from "./ui";
 
@@ -89,7 +89,7 @@ export default function FieldMapScreen() {
   const [toast, setToast] = useState({ msg: "", show: false });
   const [camera, setCamera] = useState<CameraCommand>({ seq: 0, kind: "fit", target: null });
   const [reveal, setReveal] = useState(0);
-  const [guiding, setGuiding] = useState(shouldAutoplayGuide);
+  const [guiding, setGuiding] = useState(true);
   const saved = useRef({ data, op, sel, layers });
   const projector = useRef<(p: Pt) => { x: number; y: number }>(() => ({ x: 0, y: 0 }));
   const guideApi = useRef<GuideApi>(null!);
@@ -275,7 +275,6 @@ export default function FieldMapScreen() {
 
   const closeGuide = () => {
     const prev = saved.current;
-    markGuideSeen();
     setGuiding(false);
     clearView();
     setData(prev.data);
@@ -303,7 +302,6 @@ export default function FieldMapScreen() {
   const takeOver = (finished: boolean, pressing: boolean) => {
     if (finished) return closeGuide();
     const prev = saved.current;
-    markGuideSeen();
     keepView.current = true;
     setGuiding(false);
     setHolding(pressing);
@@ -434,7 +432,7 @@ export default function FieldMapScreen() {
           </div>
           {!compact && switcher}
           <div className="header-actions">
-            <button className="btn ghost guide-open" onClick={openGuide} aria-label="Play quick guide" title="Play quick guide">
+            <button className="btn guide-open" onClick={openGuide} aria-label="Play quick guide" title="Play quick guide">
               <Play size={14} />
               <span>Quick guide</span>
             </button>
